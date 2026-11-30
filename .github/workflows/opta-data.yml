@@ -1,0 +1,76 @@
+name: opta-data
+
+# Opta data (via FotMob) for the club and player hubs: src/opta_data.py writes
+# club meta fs_opta_club_json and player meta fs_opta_player_json, which the
+# "FS Opta Hubs" snippet turns into chart sections. Added 2026-11-30.
+#
+# Weekly after the Thai League 1 matchweek, plus manual runs. The cache keeps
+# every finished match and past player season, so after the first run (about
+# 1,000 matches and every player's career) a weekly run only fetches what is new.
+#
+# Scheduled runs write. Manual runs are a dry run unless live=true.
+
+on:
+  schedule:
+    - cron: '40 20 * * 1'   # Tuesdays 03:40 Asia/Bangkok
+  workflow_dispatch:
+    inputs:
+      live:
+        description: 'Write to WordPress (unchecked = dry run / report only)'
+        type: boolean
+        default: false
+      what:
+        description: 'clubs, players or both'
+        type: choice
+        options: [both, clubs, players]
+        default: both
+
+concurrency:
+  group: opta-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  opta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore the FotMob cache
+        uses: actions/cache@v4
+        with:
+          path: data/opta_cache
+          key: opta-cache-${{ github.run_id }}
+          restore-keys: opta-cache-
+
+      - name: Run the collector
+        env:
+          WP_APP_USERNAME: ${{ secrets.WP_APP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          INPUT_LIVE: ${{ inputs.live }}
+          INPUT_WHAT: ${{ inputs.what }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          ARGS=()
+          case "${INPUT_WHAT:-both}" in
+            clubs) ARGS+=(--clubs) ;;
+            players) ARGS+=(--players) ;;
+            *) ARGS+=(--clubs --players) ;;
+          esac
+          if [ "$EVENT" = "schedule" ] || [ "${INPUT_LIVE:-false}" = "true" ]; then
+            ARGS+=(--live)
+          fi
+          echo "Running: opta_data.py ${ARGS[*]}"
+          python src/opta_data.py "${ARGS[@]}"

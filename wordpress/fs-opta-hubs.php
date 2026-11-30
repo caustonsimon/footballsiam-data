@@ -1,0 +1,372 @@
+<?php
+/**
+ * FS Opta Hubs v1 (30 Nov 2026)
+ *
+ * Chart sections for the club hub and the player hub, from the Opta data the
+ * footballsiam-data workflow "opta-data" writes (src/opta_data.py):
+ *   club meta   fs_opta_club_json   every Thai League 1 season since 2010
+ *   player meta fs_opta_player_json every season of the player's career
+ * Simon, 30 Nov 2026: "very chart heavy with same charts for each club and
+ * player we can build siam scout off these"; "for teams as far back as opta
+ * has data for. for players for their whole career"; "take all labels off";
+ * player data may go behind a paywall later.
+ *
+ * Club hub (FS Club Hub, not edited: its page output is wrapped):
+ *   Analysis  season switch; key numbers; where the club ranks in the league
+ *             on 25 measures; xG for and against by match; shot maps for and
+ *             against; attacking sides; squad numbers
+ *   History   league finish every season since 2010, as a chart and a table
+ * Player hub (FS Player Hub, not edited):
+ *   Career data  season and competition switch over the whole career:
+ *             headline numbers, percentile bars (per 90 against the league),
+ *             shot map, touch map; career trend charts; Thai League rating
+ *             by match
+ *   The player sections are premium-ready: fs_opta_premium_ok() decides who
+ *   sees them (everyone for now; one line to change when the paywall comes).
+ * Both hubs lose their "Data: ..." / source line.
+ *
+ * The two meta fields are registered for the REST API so the workflow can
+ * write them; reading them back through the API is limited to editors, so the
+ * premium data is not public through the API.
+ *
+ * Needs FS Charts v1 (snippet 237). Nothing shows until the workflow has run.
+ */
+
+if (!defined('ABSPATH')) return;
+if (!defined('FS_OH_VER')) define('FS_OH_VER', '1.0.0');
+
+/* ------------------------------------------------------------------ */
+/* Meta registration                                                   */
+/* ------------------------------------------------------------------ */
+
+add_action('init', function () {
+    $args = [
+        'type' => 'string', 'single' => true, 'default' => '',
+        'auth_callback' => function () { return current_user_can('edit_posts'); },
+        'show_in_rest' => ['prepare_callback' => function ($v) { return current_user_can('edit_posts') ? $v : ''; }],
+    ];
+    register_post_meta('club', 'fs_opta_club_json', $args);
+    register_post_meta('player', 'fs_opta_player_json', $args);
+});
+
+/** Who sees the premium player sections. Everyone until the paywall is switched on. */
+function fs_opta_premium_ok() { return (bool) apply_filters('fs_opta_premium_ok', true); }
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+function fs_oh_e($s) { return htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8'); }
+function fs_oh_n($v, $d = 2) { return $v === null || $v === '' ? '–' : number_format((float) $v, $d); }
+
+function fs_oh_sit($s) { return ['RegularPlay' => 'Open play', 'FastBreak' => 'Counter-attack', 'FromCorner' => 'Corner', 'SetPiece' => 'Set piece', 'FreeKick' => 'Free kick', 'Penalty' => 'Penalty', 'ThrowInSetPiece' => 'Throw-in'][$s] ?? 'Other'; }
+
+/** Shot rows from the feed ([x, y, xg, goal, on, situation, body, minute, ...]) in the chart library's shape. */
+function fs_oh_shots($rows, $side = 0) {
+    $o = [];
+    foreach ((array) $rows as $r) {
+        $o[] = ['x' => (float) $r[0], 'y' => (float) $r[1], 'xg' => (float) $r[2], 'goal' => !empty($r[3]), 'on' => !empty($r[4]),
+            'label' => fs_oh_sit($r[5] ?? ''), 'min' => $r[7] ?? '', 'player' => $r[9] ?? '', 'side' => $side];
+    }
+    return $o;
+}
+
+/** Touch grid (21 x 14 counts) back to points for fs_ch_touchmap. */
+function fs_oh_touch_pts($grid) {
+    $pts = [];
+    if (!is_array($grid)) return $pts;
+    foreach ($grid as $k => $n) {
+        if (!$n) continue;
+        $i = $k % 21; $j = intdiv($k, 21);
+        for ($q = 0; $q < $n; $q++) $pts[] = [$i * 5 + 2.5, $j * (68 / 14) + 2.4];
+    }
+    return $pts;
+}
+
+/** League position by season: line chart with 1st at the top. $rows: [label, pos, size]. */
+function fs_oh_poschart($rows) {
+    $W = 640; $H = 220; $L = 34; $R = 14; $T = 14; $B = 30;
+    $n = count($rows);
+    if ($n < 2) return '';
+    $max = 18; foreach ($rows as $r) $max = max($max, (int) $r[2]);
+    $X = function ($i) use ($L, $W, $R, $n) { return $L + ($W - $L - $R) * $i / ($n - 1); };
+    $Y = function ($p) use ($T, $H, $B, $max) { return $T + ($H - $T - $B) * ($p - 1) / ($max - 1); };
+    $o = '<svg class="fsch-line" viewBox="0 0 ' . $W . ' ' . $H . '" role="img" aria-label="League position by season">';
+    foreach ([1, 4, 8, 12, 16] as $p) { if ($p > $max) continue; $y = $Y($p); $o .= '<line x1="' . $L . '" y1="' . fs_ch_n($y) . '" x2="' . ($W - $R) . '" y2="' . fs_ch_n($y) . '" stroke="#eee"/><text x="' . ($L - 6) . '" y="' . fs_ch_n($y + 4) . '" text-anchor="end" class="ax">' . $p . '</text>'; }
+    $o .= '<rect x="' . $L . '" y="' . fs_ch_n($Y(1) - 3) . '" width="' . ($W - $L - $R) . '" height="6" fill="#e3c567" opacity=".25"/>';
+    $d = '';
+    foreach ($rows as $i => $r) $d .= ($i ? 'L' : 'M') . fs_ch_n($X($i)) . ' ' . fs_ch_n($Y((int) $r[1]));
+    $o .= '<path d="' . $d . '" fill="none" stroke="#0A3B25" stroke-width="2.6" stroke-linejoin="round"/>';
+    $every = max(1, (int) ceil($n / 9));
+    foreach ($rows as $i => $r) {
+        $top = (int) $r[1] === 1;
+        $o .= '<circle cx="' . fs_ch_n($X($i)) . '" cy="' . fs_ch_n($Y((int) $r[1])) . '" r="' . ($top ? 6 : 4) . '" fill="' . ($top ? '#e3c567' : '#fff') . '" stroke="#0A3B25" stroke-width="2"><title>' . fs_oh_e($r[0] . ': ' . $r[1]) . '</title></circle>';
+        if ($i % $every === 0 || $i === $n - 1) $o .= '<text x="' . fs_ch_n($X($i)) . '" y="' . ($H - 10) . '" text-anchor="middle" class="ax">' . fs_oh_e(preg_replace('#^(\d{2})(\d{2})/(\d{2})(\d{2})$#', '$2/$4', $r[0])) . '</text>';
+    }
+    return $o . '</svg>';
+}
+
+function fs_oh_card($title, $sub, $body) {
+    return '<div class="fsch-card"><h4>' . fs_oh_e($title) . ($sub !== '' ? ' <small>' . fs_oh_e($sub) . '</small>' : '') . '</h4>' . $body . '</div>';
+}
+
+function fs_oh_switch($name, $opts, $on) {
+    $o = '<div class="fsoh-sw" data-sw="' . fs_oh_e($name) . '">';
+    foreach ($opts as $k => $lab) $o .= '<button type="button" data-k="' . fs_oh_e($k) . '"' . ($k === $on ? ' class="on"' : '') . '>' . fs_oh_e($lab) . '</button>';
+    return $o . '</div>';
+}
+
+/* ------------------------------------------------------------------ */
+/* Club sections                                                       */
+/* ------------------------------------------------------------------ */
+
+function fs_oh_club_html($cid, $clubName) {
+    $d = json_decode((string) get_post_meta($cid, 'fs_opta_club_json', true), true);
+    if (!is_array($d) || empty($d['seasons'])) return ['', ''];
+    $seasons = $d['seasons'];
+    uksort($seasons, function ($a, $b) { return strcmp(substr($b, 0, 4), substr($a, 0, 4)); });
+    $first = array_key_first($seasons);
+    $labels = [
+        'gf' => 'Goals', 'ga' => 'Goals conceded', 'xg' => 'xG', 'o_xg' => 'xG against', 'npxg' => 'Non-penalty xG', 'xg_sp' => 'Set-piece xG',
+        'sh' => 'Shots', 'o_sh' => 'Shots against', 'sot' => 'Shots on target', 'bc' => 'Big chances', 'box_t' => 'Touches in the box',
+        'poss' => 'Possession', 'pas' => 'Passes', 'pas_opp' => 'Passes in the opposition half', 'lb' => 'Accurate long balls',
+        'crs' => 'Accurate crosses', 'ppda' => 'Pressing (passes allowed per defensive action)', 'tkl' => 'Tackles', 'int' => 'Interceptions',
+        'aer' => 'Aerial duels won', 'duel' => 'Duels won', 'sav' => 'Saves', 'cor' => 'Corners', 'fls' => 'Fouls', 'yc' => 'Yellow cards',
+    ];
+    $groups = ['Attack' => ['gf', 'xg', 'npxg', 'xg_sp', 'sh', 'sot', 'bc', 'box_t'], 'Defence' => ['ga', 'o_xg', 'o_sh', 'ppda', 'tkl', 'int', 'aer', 'duel', 'sav'],
+        'Possession' => ['poss', 'pas', 'pas_opp', 'lb', 'crs', 'cor'], 'Discipline' => ['fls', 'yc']];
+
+    $opts = [];
+    foreach ($seasons as $s => $_) $opts[$s] = $s;
+    $a = '<section class="fsh-sec" id="fsh-opta"><h2 class="fsh-h2">Analysis</h2><div class="fsh-rule"></div>'
+        . '<p class="fsh-sub">Thai League 1, per game. Pick a season.</p>' . fs_oh_switch('club-season', $opts, $first);
+
+    foreach ($seasons as $s => $S) {
+        $av = $S['avg'] ?? []; $rk = $S['ranks'] ?? [];
+        $o = '<div class="fsoh-pane' . ($s === $first ? ' on' : '') . '" data-pane="club-season" data-k="' . fs_oh_e($s) . '">';
+        // key numbers
+        $tiles = [['xg', 'xG for'], ['o_xg', 'xG against'], ['poss', 'Possession'], ['sh', 'Shots'], ['ppda', 'PPDA'], ['gf', 'Goals']];
+        $o .= '<div class="fsoh-tiles">';
+        foreach ($tiles as $t) {
+            if (!isset($av[$t[0]])) continue;
+            $v = $t[0] === 'poss' ? round($av[$t[0]]) . '%' : fs_oh_n($av[$t[0]], $t[0] === 'sh' ? 1 : 2);
+            $r = $rk[$t[0]] ?? null;
+            $o .= '<div class="t"><b>' . fs_oh_e($v) . '</b><span>' . fs_oh_e($t[1]) . '</span>' . ($r ? '<em>' . (int) $r[1] . ' of ' . (int) $r[2] . '</em>' : '') . '</div>';
+        }
+        $o .= '</div>';
+        // league ranks as percentile bars
+        $rows = [];
+        foreach ($groups as $g => $keys) foreach ($keys as $k) {
+            if (empty($rk[$k])) continue;
+            [$v, $r, $n] = $rk[$k];
+            $p = $n > 1 ? round(100 * ($n - $r) / ($n - 1)) : null;
+            $val = $k === 'poss' ? round($v) . '%' : fs_oh_n($v, in_array($k, ['sh', 'o_sh', 'pas', 'pas_opp', 'tkl', 'int', 'aer', 'duel', 'cor', 'fls', 'box_t'], true) ? 1 : 2);
+            $rows[] = [$labels[$k] . ' · ' . $r . ord_suffix_fs($r), $val, $p, $g];
+        }
+        if ($rows) $o .= fs_oh_card('Where they rank', 'per game against the rest of the league · right is better', fs_ch_pctl($rows, 'Bars show the league rank turned into a 0–100 scale: 100 is best in the league.'));
+        // xG by match
+        $m = $S['matches'] ?? [];
+        if ($m && isset($m[0]['xg'])) {
+            $f = []; $ag = [];
+            foreach ($m as $x) { $lab = ($x['h'] ? '' : '@') . mb_substr($x['opp'], 0, 3); $f[] = [$lab, $x['xg'] ?? null]; $ag[] = [$lab, $x['o_xg'] ?? null]; }
+            $o .= fs_oh_card('xG by match', 'for and against, in order played', fs_ch_line([['For', '#0A3B25', $f], ['Against', '#b98f1c', $ag]], ['min' => 0, 'fmt' => 2])
+                . fs_ch_legend([['xG for', '#0A3B25'], ['xG against', '#b98f1c']]));
+        }
+        // shot maps
+        if (!empty($S['shots']) || !empty($S['shots_against'])) {
+            $o .= fs_oh_card('Shot maps', 'every shot this season · bigger circle, better chance · black ring = goal',
+                '<div class="fsch-grid2"><div><div class="fsoh-cap">For</div>' . fs_ch_shotmap_half(fs_oh_shots($S['shots'] ?? []), '#0A3B25') . '</div>'
+                . '<div><div class="fsoh-cap a">Against</div>' . fs_ch_shotmap_half(fs_oh_shots($S['shots_against'] ?? []), '#b98f1c') . '</div></div>');
+        }
+        if (!empty($S['zones'])) $o .= fs_oh_card('Where they attack', 'average share down each side', fs_ch_zones($S['zones'], null, [$clubName, '']));
+        // squad
+        if (!empty($S['squad'])) {
+            $o .= '<div class="fsch-card"><h4>Squad numbers <small>Thai League 1 · tap a column to sort</small></h4><div class="fsoh-scroll"><table class="fsoh-t fsoh-sort"><thead><tr>'
+                . '<th class="c" data-s="t">Player</th><th data-s="t">Pos</th><th data-s="n">Apps</th><th data-s="n">Starts</th><th data-s="n">Min</th><th data-s="n">G</th><th data-s="n">A</th><th data-s="n">xG</th><th data-s="n">xA</th><th data-s="n">Rating</th></tr></thead><tbody>';
+            foreach ($S['squad'] as $p) {
+                $o .= '<tr><td class="c">' . fs_oh_e($p['name']) . '</td><td>' . fs_oh_e($p['pos']) . '</td><td>' . (int) $p['apps'] . '</td><td>' . (int) $p['xi'] . '</td><td>' . (int) $p['min'] . '</td><td>' . (int) $p['g'] . '</td><td>' . (int) $p['a'] . '</td><td>' . fs_oh_n($p['xg']) . '</td><td>' . fs_oh_n($p['xa']) . '</td><td>' . fs_oh_n($p['r']) . '</td></tr>';
+            }
+            $o .= '</tbody></table></div></div>';
+        }
+        $a .= $o . '</div>';
+    }
+    $a .= '</section>';
+
+    // history
+    $h = '';
+    if (!empty($d['history'])) {
+        $hist = $d['history'];
+        $rows = array_map(function ($x) { return [$x['s'], (int) $x['pos'], (int) $x['n']]; }, $hist);
+        $h = '<section class="fsh-sec" id="fsh-history"><h2 class="fsh-h2">History</h2><div class="fsh-rule"></div>'
+            . '<p class="fsh-sub">Thai League 1 finish in every top-flight season since ' . fs_oh_e($hist[0]['s']) . '.</p>'
+            . fs_oh_card('League position', 'gold dot = champions', fs_oh_poschart($rows))
+            . '<div class="fsch-card"><div class="fsoh-scroll"><table class="fsoh-t"><thead><tr><th class="c">Season</th><th>Pos</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GF</th><th>GA</th><th>Pts</th></tr></thead><tbody>';
+        foreach (array_reverse($hist) as $x) {
+            $h .= '<tr' . ((int) $x['pos'] === 1 ? ' class="champ"' : '') . '><td class="c">' . fs_oh_e($x['s']) . '</td><td><b>' . (int) $x['pos'] . '</b></td><td>' . (int) $x['p'] . '</td><td>' . (int) $x['w'] . '</td><td>' . (int) $x['d'] . '</td><td>' . (int) $x['l'] . '</td><td>' . (int) $x['gf'] . '</td><td>' . (int) $x['ga'] . '</td><td><b>' . (int) $x['pts'] . '</b></td></tr>';
+        }
+        $h .= '</tbody></table></div></div></section>';
+    }
+    return [$a, $h];
+}
+
+function ord_suffix_fs($n) { $n = (int) $n; $s = ['th', 'st', 'nd', 'rd']; $v = $n % 100; return $s[($v - 20) % 10] ?? $s[$v] ?? $s[0]; }
+
+/* ------------------------------------------------------------------ */
+/* Player sections                                                     */
+/* ------------------------------------------------------------------ */
+
+function fs_oh_player_html($pid) {
+    $d = json_decode((string) get_post_meta($pid, 'fs_opta_player_json', true), true);
+    if (!is_array($d) || (empty($d['seasons']) && empty($d['tl']))) return '';
+    if (!fs_opta_premium_ok()) {
+        return '<section class="fsp-sec" id="fsp-opta"><h2 class="fsp-h2">Career data</h2><div class="fsoh-lock">'
+            . '<b>Full career data</b><span>Percentiles, shot maps, touch maps and season-by-season trends for every season of this player\'s career.</span></div></section>';
+    }
+    $S = $d['seasons'] ?? [];
+    $o = '<section class="fsp-sec" id="fsp-opta"><h2 class="fsp-h2">Career data</h2><div class="fsoh-rule"></div>';
+    if ($S) {
+        $opts = [];
+        foreach ($S as $i => $s) $opts['s' . $i] = $s['s'] . ' · ' . $s['comp'];
+        $o .= '<p class="fsoh-note">Every season and competition with full data. Pick one.</p><div class="fsoh-select"><select data-sel="pl-season">';
+        foreach ($opts as $k => $lab) $o .= '<option value="' . fs_oh_e($k) . '">' . fs_oh_e($lab) . '</option>';
+        $o .= '</select></div>';
+        foreach ($S as $i => $s) {
+            $p = '<div class="fsoh-pane' . ($i === 0 ? ' on' : '') . '" data-pane="pl-season" data-k="s' . $i . '">';
+            $top = $s['top'] ?? [];
+            $p .= '<div class="fsoh-tiles">';
+            foreach (['Matches', 'Minutes', 'Goals', 'Assists', 'Rating'] as $k) if (isset($top[$k])) $p .= '<div class="t"><b>' . fs_oh_e($top[$k][0]) . '</b><span>' . fs_oh_e($k) . '</span>' . ($top[$k][1] !== null && $k !== 'Matches' && $k !== 'Minutes' ? '<em>' . (int) $top[$k][1] . ord_suffix_fs((int) $top[$k][1]) . ' percentile</em>' : '') . '</div>';
+            $p .= '</div>';
+            $rows = [];
+            foreach ($s['groups'] ?? [] as $g) foreach ($g['i'] as $it) {
+                if ($it[3] === null) continue;
+                $val = $it[2] !== null && !preg_match('/%|accuracy|success rate/i', $it[0]) ? number_format((float) $it[2], 2) . ' /90' : (string) $it[1];
+                $rows[] = [$it[0], $val, $it[3], $g['g']];
+            }
+            if ($rows) $p .= fs_oh_card('Against the league', 'per 90 minutes, percentile among players in the same competition', fs_ch_pctl($rows));
+            $maps = '';
+            if (!empty($s['shots'])) $maps .= '<div><div class="fsoh-cap">Shots</div>' . fs_ch_shotmap_half(fs_oh_shots($s['shots']), '#0A3B25') . '</div>';
+            if (!empty($s['touch'])) $maps .= '<div><div class="fsoh-cap">Touches <small>attacking right</small></div>' . fs_ch_touchmap(fs_oh_touch_pts($s['touch']), '#0A3B25') . '</div>';
+            if ($maps) $p .= fs_oh_card('Maps', 'bigger circle, better chance · black ring = goal · darker = more touches', '<div class="fsch-grid2">' . $maps . '</div>');
+            $o .= $p . '</div>';
+        }
+        // career trends, league seasons only (cups are too small a sample)
+        $lg = array_values(array_filter($S, function ($s) { return !preg_match('/cup|championship|games|friendl|qualif|league two|elite|asian cup/i', $s['comp']); }));
+        $lg = array_reverse($lg);
+        if (count($lg) >= 2) {
+            $find = function ($s, $title) { foreach ($s['groups'] ?? [] as $g) foreach ($g['i'] as $it) if ($it[0] === $title) return $it[2]; return null; };
+            $lab = function ($s) { return preg_replace('#^(\d{2})(\d{2})/(\d{2})(\d{2})$#', '$2/$4', $s['s']); };
+            $ga = []; $xg = []; $rt = [];
+            foreach ($lg as $s) {
+                $g = $find($s, 'Goals'); $a = $find($s, 'Assists');
+                $ga[] = [$lab($s), $g !== null || $a !== null ? round((float) $g + (float) $a, 2) : null];
+                $xg[] = [$lab($s), ($x = $find($s, 'xG')) !== null ? ($x + (float) $find($s, 'xA')) : null];
+                $rt[] = [$lab($s), isset($s['top']['Rating'][0]) ? (float) $s['top']['Rating'][0] : null];
+            }
+            $o .= fs_oh_card('Career trend', 'league seasons · per 90 minutes', fs_ch_line([['Goals + assists', '#0A3B25', $ga], ['xG + xA', '#b98f1c', $xg]], ['min' => 0, 'fmt' => 2])
+                . fs_ch_legend([['Goals + assists per 90', '#0A3B25'], ['xG + xA per 90', '#b98f1c']]));
+            $o .= fs_oh_card('Average rating by season', 'league seasons', fs_ch_line([['Rating', '#0A3B25', $rt]], ['min' => 6, 'max' => 8, 'ref' => 7, 'fmt' => 1]));
+        }
+    }
+    // Thai League match by match
+    $tl = $d['tl'] ?? [];
+    if ($tl) {
+        $cur = end($tl)['s'] ?? '';
+        $rows = array_values(array_filter($tl, function ($r) use ($cur) { return ($r['s'] ?? '') === $cur && isset($r['r']); }));
+        if (count($rows) >= 2) {
+            $pts = array_map(function ($r) { return [($r['h'] ? '' : '@') . mb_substr($r['opp'], 0, 3), (float) $r['r']]; }, $rows);
+            $o .= fs_oh_card('Rating by match', 'Thai League 1, ' . $cur, fs_ch_line([['Rating', '#0A3B25', $pts]], ['min' => 5, 'max' => 9, 'ref' => 7, 'fmt' => 1]));
+        }
+    }
+    return $o . '</section>';
+}
+
+/* ------------------------------------------------------------------ */
+/* Wrapping the hubs                                                   */
+/* ------------------------------------------------------------------ */
+
+function fs_oh_transform($html, $type, $id) {
+    if ($type === 'club' && strpos($html, 'class="fsh-nav"') !== false) {
+        $html = preg_replace('#<div class="fsh-src">.*?</div>#s', '', $html);
+        if (!function_exists('fs_ch_css')) return $html;
+        [$a, $h] = fs_oh_club_html($id, html_entity_decode(get_the_title($id), ENT_QUOTES, 'UTF-8'));
+        if ($a === '' && $h === '') return $html;
+        $nav = ($a !== '' ? '<a href="#fsh-opta">Analysis</a>' : '') . ($h !== '' ? '<a href="#fsh-history">History</a>' : '');
+        $html = preg_replace('#(<a href="\#fsh-team">[^<]*</a>)#', '$1' . $nav, $html, 1);
+        $html = str_replace('<section class="fsh-sec" id="fsh-matches">', $a . $h . '<section class="fsh-sec" id="fsh-matches">', $html);
+    }
+    if ($type === 'player' && strpos($html, 'class="fsp-nav"') !== false) {
+        $html = preg_replace('#<div class="fsp-src">.*?</div>#s', '', $html);
+        if (!function_exists('fs_ch_css')) return $html;
+        $p = fs_oh_player_html($id);
+        if ($p === '') return $html;
+        $html = preg_replace('#(<a href="\#fsp-season">[^<]*</a>)#', '$1<a href="#fsp-opta">Career data</a>', $html, 1);
+        if (strpos($html, '<section class="fsp-sec" id="fsp-log">') !== false) $html = str_replace('<section class="fsp-sec" id="fsp-log">', $p . '<section class="fsp-sec" id="fsp-log">', $html);
+        elseif (strpos($html, '<section class="fsp-sec" id="fsp-career">') !== false) $html = str_replace('<section class="fsp-sec" id="fsp-career">', $p . '<section class="fsp-sec" id="fsp-career">', $html);
+    }
+    if (strpos($html, '</head>') !== false && (strpos($html, 'id="fsh-opta"') !== false || strpos($html, 'id="fsp-opta"') !== false)) {
+        $html = str_replace('</head>', '<style id="fsoh-css">' . fs_ch_css() . fs_oh_css() . '</style></head>', $html);
+        $html = str_replace('</body>', '<script id="fsoh-js">' . fs_oh_js() . '</script></body>', $html);
+    }
+    return $html;
+}
+
+// The hubs take the page over at template_include 999 (echo, then exit), so a
+// buffer opened just before them catches the whole page.
+add_filter('template_include', function ($tpl) {
+    if (is_admin() || isset($_GET['fs_oldclub']) || isset($_GET['fs_oldplayer'])) return $tpl;
+    if (is_singular('club')) { $id = get_queried_object_id(); ob_start(function ($h) use ($id) { return fs_oh_transform($h, 'club', $id); }); }
+    elseif (is_singular('player')) { $id = get_queried_object_id(); ob_start(function ($h) use ($id) { return fs_oh_transform($h, 'player', $id); }); }
+    return $tpl;
+}, 998);
+
+function fs_oh_css() {
+    return <<<'CSS'
+.fsoh-sw{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.fsoh-sw button{font:900 11px Lato,sans-serif;letter-spacing:.6px;padding:8px 13px;border-radius:16px;border:1px solid #d6dcd8;background:#fff;color:#0A3B25;cursor:pointer}
+.fsoh-sw button.on{background:#0A3B25;color:#fff;border-color:#0A3B25;box-shadow:inset 0 -2px 0 #e3c567}
+.fsoh-select select{font:700 14px Lato,sans-serif;padding:10px 12px;border:1px solid #0A3B25;border-radius:6px;background:#fff;color:#111;margin:0 0 14px;max-width:100%}
+.fsoh-pane{display:none}.fsoh-pane.on{display:block}
+.fsoh-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:0 0 14px}
+.fsoh-tiles .t{background:#f4f6f5;border-top:3px solid #0A3B25;border-radius:8px;padding:10px 12px}
+.fsoh-tiles b{display:block;font:900 22px Lato,sans-serif;color:#0A3B25;line-height:1.1}
+.fsoh-tiles span{display:block;font:900 10.5px Lato,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#555;margin-top:3px}
+.fsoh-tiles em{display:inline-block;font:900 10.5px Lato,sans-serif;font-style:normal;color:#6b5a12;background:#fdf8ea;border:1px solid #e3c567;border-radius:10px;padding:1px 7px;margin-top:6px}
+.fsoh-cap{font:900 12px Lato,sans-serif;text-transform:uppercase;letter-spacing:.6px;color:#0A3B25;text-align:center;margin-bottom:6px}
+.fsoh-cap.a{color:#b98f1c}.fsoh-cap small{font-weight:700;color:#767676;text-transform:none;letter-spacing:0}
+.fsoh-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.fsoh-t{width:100%;border-collapse:collapse;font:13px Lato,sans-serif;margin:0}
+table.fsoh-t th{background:#0A3B25;color:#fff;font-size:10.5px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;padding:8px 6px;text-align:center;white-space:nowrap;border:0}
+table.fsoh-t th[data-s]{cursor:pointer}
+table.fsoh-t th.s-d:after{content:' ▼';color:#e3c567;font-size:8px}table.fsoh-t th.s-a:after{content:' ▲';color:#e3c567;font-size:8px}
+table.fsoh-t td{padding:7px 6px;text-align:center;border:0;border-bottom:1px solid #eee;white-space:nowrap}
+table.fsoh-t tbody tr:nth-child(even) td{background:#f9f9f9}
+table.fsoh-t .c{text-align:left}
+table.fsoh-t tr.champ td{background:#fdf8ea!important}
+.fsoh-rule{height:3px;width:60px;background:#e3c567;margin:6px 0 14px}
+.fsoh-note{font:13px Lato,sans-serif;color:#767676;margin:0 0 8px}
+.fsoh-lock{border:2px solid #e3c567;border-radius:10px;background:#fdf8ea;padding:18px;font-family:Lato,sans-serif}
+.fsoh-lock b{display:block;font-size:16px;color:#0A3B25;margin-bottom:4px}.fsoh-lock span{color:#555;font-size:14px}
+CSS;
+}
+
+function fs_oh_js() {
+    return <<<'JS'
+(function(){
+function show(name, k){ document.querySelectorAll('.fsoh-pane[data-pane="' + name + '"]').forEach(function(p){ p.classList.toggle('on', p.getAttribute('data-k') === k); }); }
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.fsoh-sw button[data-k]');
+  if (b) { var sw = b.parentNode; sw.querySelectorAll('button').forEach(function(x){ x.classList.toggle('on', x === b); }); show(sw.getAttribute('data-sw'), b.getAttribute('data-k')); return; }
+  var th = e.target.closest('table.fsoh-sort th[data-s]');
+  if (!th) return;
+  var body = th.closest('table').tBodies[0], i = Array.prototype.indexOf.call(th.parentNode.children, th), num = th.getAttribute('data-s') === 'n', desc = !th.classList.contains('s-d');
+  th.parentNode.querySelectorAll('th').forEach(function(x){ x.classList.remove('s-d', 's-a'); }); th.classList.add(desc ? 's-d' : 's-a');
+  Array.prototype.slice.call(body.rows).sort(function(a, b){
+    var x = a.cells[i].textContent.trim(), y = b.cells[i].textContent.trim();
+    if (num) { x = parseFloat(x); y = parseFloat(y); if (isNaN(x)) x = -1e9; if (isNaN(y)) y = -1e9; return desc ? y - x : x - y; }
+    return desc ? y.localeCompare(x) : x.localeCompare(y);
+  }).forEach(function(r){ body.appendChild(r); });
+});
+document.addEventListener('change', function(e){ var s = e.target.closest('select[data-sel]'); if (s) show(s.getAttribute('data-sel'), s.value); });
+})();
+JS;
+}
