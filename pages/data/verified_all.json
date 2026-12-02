@@ -1435,7 +1435,7 @@
   "name_th": "ธีโอ โฮลเมน",
   "born": "2010",
   "position": "Goalkeeper",
-  "club": "AIK",
+  "club": "Sollentuna FK",
   "team_level": "U17",
   "league": "Swedish youth football (P17)",
   "country": "Sweden",
@@ -1444,14 +1444,15 @@
   "thailand_status": "Eligible, not yet called",
   "other_intl": null,
   "tier": "academy",
-  "bio": "Theo Holmén is a goalkeeper in the AIK academy in Stockholm, stepping up to the U17 side in 2026. He has a Swedish father and a Thai mother.",
+  "bio": "Theo Holmén is a goalkeeper who spent 11 years in the AIK academy in Stockholm, reaching the U17 side, before joining Sollentuna FK's U17s in November 2026. He has a Swedish father and a Thai mother.",
   "sources": [
+   "https://www.instagram.com/p/DgXW7B4yX3k/",
    "https://www.instagram.com/p/DWTjjgmD215/",
    "https://www.instagram.com/p/DH_YWfyy6S9/",
    "https://www.instagram.com/p/DGGChnAyiDW/"
   ],
   "confidence": "low",
-  "notes": "Minor (16 in Mar 2026; 15 in Jan 2025 - born c. 2009-10). IG captions only; spelling Holmén vs Holmen unconfirmed. Caption says mother from Bangkok."
+  "notes": "Minor (16 in Mar 2026; 15 in Jan 2025 - born c. 2009-10). IG captions only; spelling Holmén vs Holmen unconfirmed. Caption says mother from Bangkok. 2 Dec 2026: IG DgXW7B4yX3k (tagging his own account) says he left AIK after 11 years for Sollentuna FK U17; no club or press confirmation found."
  },
  {
   "key": "noser",
@@ -3777,5 +3778,56 @@
   ],
   "confidence": "medium",
   "notes": "Added 28 Oct 2026. Born 25 May 2007 (FotMob). Thai link: @half_thailand.123 roundup of half-Thai players abroad (De9KQBJjzRe) and his own Instagram bio (Thai and Australian flags); which parent is Thai not found. Transfermarkt: Australia citizenship, DM, joined 1 Oct 2026."
+ },
+ {
+  "key": "jake_martin",
+  "include": true,
+  "exclude_reason": null,
+  "name": "Jake Martin",
+  "name_th": "เจค มาร์ติน",
+  "born": "2009",
+  "position": "Midfielder (central midfield)",
+  "club": "Guernsey FC",
+  "team_level": "Development side",
+  "league": "Guernsey island football",
+  "country": "Guernsey",
+  "other_nationality": "England / Guernsey",
+  "thai_link": "Thai parent (not specified; describes himself as half Thai, half English)",
+  "thailand_status": "Eligible, not yet called",
+  "other_intl": null,
+  "tier": "amateur",
+  "bio": "Jake Martin is a central midfielder in Guernsey FC's Development side, for whom he played in the island's Spirit Cup semi-finals in 2025 and 2026. He scored the extra-time goal that sealed Guernsey U16s' 4-2 Muratti win in Jersey in March 2025, the island's first U16 Muratti title since 2017. He describes himself as half Thai, half English.",
+  "sources": [
+   "https://www.instagram.com/p/DgUDbXqiOT6/",
+   "https://guernseypress.com/sport/2025/04/01/an-incredible-group-get-their-just-rewards-with-u16-muratti-win",
+   "https://guernseyfc.com/?p=15476",
+   "https://guernseyfc.com/?p=16937"
+  ],
+  "confidence": "medium",
+  "notes": "Added 2 Dec 2026. Minor: football facts and birth year only (IG caption gives age 17 and his home town, omitted). Club and U16 Muratti confirmed by Guernsey FC and Guernsey Press; Thai link from his own words in the IG caption only. Born c. 2009 (17 in Nov 2026; U16 in 2024/25). Soccerway/Transfermarkt 'Jake Martin' (b. 30 Nov 2006, Portstewart) is a different player."
+ },
+ {
+  "key": "ravnas",
+  "include": true,
+  "exclude_reason": null,
+  "name": "Sak Ole Bunrak Ravnås",
+  "name_th": "ศักดิ์ โอเล บุนรักษ์ ราฟโนส",
+  "born": "2011",
+  "position": "Goalkeeper",
+  "club": "Viking",
+  "team_level": "Academy (youth teams; also listed in the U19 squad)",
+  "league": "Norwegian youth football",
+  "country": "Norway",
+  "other_nationality": "Norway",
+  "thai_link": "Thai parent (not specified; holds Thai citizenship)",
+  "thailand_status": "Eligible, not yet called",
+  "other_intl": null,
+  "tier": "academy",
+  "bio": "Sak Ole Bunrak Ravnås is a goalkeeper in the Viking academy in Stavanger, which he joined in January 2025. Transfermarkt also lists him in Viking's U19 squad. He holds Norwegian and Thai citizenship.",
+  "sources": [
+   "https://www.transfermarkt.com/sak-ole-bunrak-ravnas/profil/spieler/1543565"
+  ],
+  "confidence": "medium",
+  "notes": "Promoted from the under-15 watchlist 2 Dec 2026: Transfermarkt gives a 2011 birth date (turned 15 in 2026), citizenship Norway and Thailand, Viking FK Youth since 9 Jan 2025, 2nd club Viking FK UEFA U19 (#12). Minor: football facts and birth year only."
  }
 ]
