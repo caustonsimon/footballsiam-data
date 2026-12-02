@@ -5,11 +5,12 @@ name: fm-archive
 #   1. the whole cache as a downloadable artifact, kept 90 days
 #   2. every match linked on the site, sent to WordPress (snippet 241,
 #      FS FotMob Archive v1), so match pages keep their deep data for good.
+# 3. this season's played games the site never linked (fm_archive_link.py).
 # Makes no FotMob calls. Runs once when this file is pushed, and by hand.
 
 on:
   push:
-    paths: ['.github/workflows/fm-archive.yml', 'src/fm_archive_upload.py']
+    paths: ['.github/workflows/fm-archive.yml', 'src/fm_archive_upload.py', 'src/fm_archive_link.py']
   workflow_dispatch:
 
 permissions:
@@ -54,3 +55,9 @@ jobs:
         run: |
           pip install requests
           python src/fm_archive_upload.py
+
+      - name: Link this season's unlinked games and store them
+        env:
+          WP_APP_USERNAME: ${{ secrets.WP_APP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: python src/fm_archive_link.py
