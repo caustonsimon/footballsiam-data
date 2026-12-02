@@ -1,0 +1,56 @@
+name: fm-archive
+
+# Keeps the FotMob match data the opta-data workflow cached before FotMob
+# closed (1 Dec 2026). Two copies:
+#   1. the whole cache as a downloadable artifact, kept 90 days
+#   2. every match linked on the site, sent to WordPress (snippet 241,
+#      FS FotMob Archive v1), so match pages keep their deep data for good.
+# Makes no FotMob calls. Runs once when this file is pushed, and by hand.
+
+on:
+  push:
+    paths: ['.github/workflows/fm-archive.yml', 'src/fm_archive_upload.py']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore the FotMob cache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/opta_cache
+          key: opta-cache-none
+          restore-keys: opta-cache-
+
+      - name: What the cache holds
+        run: |
+          echo "cache hit key: ${{ steps.cache.outputs.cache-matched-key }}"
+          for d in m lg pd ps; do echo "$d: $(ls data/opta_cache/$d 2>/dev/null | wc -l) files"; done
+
+      - name: Keep a copy (90 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotmob-cache-to-2026-11-30
+          path: data/opta_cache
+          retention-days: 90
+          if-no-files-found: error
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Send linked matches to WordPress
+        env:
+          WP_APP_USERNAME: ${{ secrets.WP_APP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: |
+          pip install requests
+          python src/fm_archive_upload.py
