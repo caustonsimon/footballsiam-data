@@ -209,7 +209,8 @@ def footer(card: Card, page: str | None = None, note: str | None = None):
         card.text((CONTENT_R, mid), right, lato_bold(26), GREEN, anchor="rm")
 
 
-def data_header(card: Card, kicker: str, title: str, sub: str | None = None) -> int:
+def data_header(card: Card, kicker: str, title: str, sub: str | None = None,
+                max_lines: int = 2) -> int:
     """Green band for a data slide: elephant + gold kicker, then the title
     (Playfair, 84px, up to two lines), a gold rule and an optional sub-line.
     Returns the y where the white body starts."""
@@ -217,7 +218,7 @@ def data_header(card: Card, kicker: str, title: str, sub: str | None = None) -> 
     ew = card.elephant(MARGIN_X, TOP - 10, eh)
     kf = fit_one(card, kicker.upper(), lato_bold, 32, MIN_KICKER, CONTENT_W - ew - 24)
     card.text((MARGIN_X + ew + 24, TOP - 10 + eh / 2), kicker.upper(), kf, GOLD, anchor="lm")
-    tf, lines = fit_lines(card, title.upper(), playfair, 88, MIN_HEADLINE, CONTENT_W, 2)
+    tf, lines = fit_lines(card, title.upper(), playfair, 88, MIN_HEADLINE, CONTENT_W, max_lines)
     y = TOP + eh + 26
     step = round(tf.size * 1.08)
     for ln in lines:

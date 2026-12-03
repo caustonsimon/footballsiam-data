@@ -219,15 +219,16 @@ def draw_table(card, rows, body_top, qualify=0, note=None, total=0):
     x_pos, x_club = MARGIN_X + 30, MARGIN_X + 82
     cols = [("P", 700), ("GD", 830), ("Pts", CONTENT_R - 30)]
     tight = len(rows) > 9          # a full table on one slide: slimmer column header
-    y = body_top + (10 if tight else 16)
-    hh = 46 if tight else 54
+    full = len(rows) > 13          # 14-16 clubs: every pixel counts
+    y = body_top + (6 if full else 10 if tight else 16)
+    hh = 40 if full else 46 if tight else 54
     card.text((x_pos, y + hh / 2), "#", f_head, fs.MUTED, anchor="mm")
     card.text((x_club, y + hh / 2), "CLUB", f_head, fs.MUTED, anchor="lm")
     for lbl, x in cols:
         card.text((x, y + hh / 2), lbl.upper(), f_head, fs.MUTED, anchor="mm")
     y += hh
     card.rect([MARGIN_X, y - 2, CONTENT_R, y], fs.HAIRLINE)
-    avail = FOOTER_Y - 30 - y - (50 if note else 0)
+    avail = FOOTER_Y - (20 if tight else 30) - y - (46 if note and tight else 50 if note else 0)
     rh = min(100, avail // max(len(rows), 1))
     if rh < TABLE_ROW_MIN:
         raise fs.LayoutError("too many table rows for one slide")
@@ -308,7 +309,9 @@ def add_table(deck, data, kicker, sub=None):
         last = i == len(pages)
 
         def build(card, pg, rows=rows, last=last):
-            top = fs.data_header(card, kicker, title, sub)
+            # A long table (the 16-club ACL Elite East table, say) needs the room a
+            # two-line title takes, so its title is kept to one line (3 Dec 2026).
+            top = fs.data_header(card, kicker, title, sub, max_lines=1 if len(rows) > 13 else 2)
             draw_table(card, rows, top, qualify, data.get("note") if last else None, len(standings))
             fs.footer(card, pg)
         deck.add(build)
