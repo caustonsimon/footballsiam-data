@@ -105,7 +105,7 @@ def build_html(selection: dict) -> str:
     players = {p["slot"]: p for p in selection["players"]}
     potw = selection["player_of_the_week"]
 
-    # House mark: the gold Erawan elephant (Simon, 13 Oct 2026). football-siam.png is retired.
+    # House mark: the gold Erawan elephant with ball (Simon, 5 Dec 2026). football-siam.png is retired.
     fs_logo = data_uri(os.path.join(BRANDING_DIR, "elephant-gold.png"))
     tl_logo = data_uri(os.path.join(BRANDING_DIR, "thai-league-1.png"))
 
