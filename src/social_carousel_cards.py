@@ -24,7 +24,7 @@ Slides:
     score or kick-off in a green box, away left-aligned, a header per date
     (and per group on continental cards).
   * table: the whole table on ONE slide (Simon, 22 Nov 2026), rows shrink to
-    fit 16 teams; Pos, Club, P, GD and Pts only. The full table stays on the
+    fit 16 teams, and 18 for Thai League 2 (Simon, 7 Dec 2026); Pos, Club, P, GD and Pts only. The full table stays on the
     website.
 
 Data comes from the same JSON as before (fetched by the calling session, this
@@ -80,6 +80,7 @@ ROW_H_MIN = 72           # Simon, 22 Nov 2026: a whole round on one slide, rows 
 DATE_H = 58
 DATE_H_MIN = 48
 TABLE_ROW_MIN = 50       # 16-team table on one slide
+TABLE_ROW_MIN_18 = 44    # Simon, 7 Dec 2026: Thai League 2 (18 clubs) on ONE slide too
 BADGE_W, BADGE_H = 150, 64
 NAME_GAP = 24
 NAME_W = W / 2 - BADGE_W / 2 - NAME_GAP - MARGIN_X   # 361px each side
@@ -203,10 +204,11 @@ def draw_matches(card, matches, body_top, show_groups, row_h=ROW_H, date_h=DATE_
 
 def table_pages(standings):
     """Simon, 22 Nov 2026: the whole table on ONE slide. Rows shrink to fit
-    (down to TABLE_ROW_MIN, which holds 16 teams). Only a table too long for
-    that is split."""
+    (down to TABLE_ROW_MIN, which holds 16 teams; TABLE_ROW_MIN_18 for 17-18,
+    so Thai League 2 is one slide too, Simon 7 Dec 2026). Only a table too long
+    for that is split."""
     n = len(standings)
-    if n <= 17:
+    if n <= 18:
         return [standings]
     per = 9 if n % 9 == 0 and n % 8 != 0 else 8
     return [standings[i:i + per] for i in range(0, n, per)]
@@ -230,7 +232,7 @@ def draw_table(card, rows, body_top, qualify=0, note=None, total=0):
     card.rect([MARGIN_X, y - 2, CONTENT_R, y], fs.HAIRLINE)
     avail = FOOTER_Y - (20 if tight else 30) - y - (46 if note and tight else 50 if note else 0)
     rh = min(100, avail // max(len(rows), 1))
-    if rh < TABLE_ROW_MIN:
+    if rh < (TABLE_ROW_MIN_18 if len(rows) > 16 else TABLE_ROW_MIN):
         raise fs.LayoutError("too many table rows for one slide")
     for i, t in enumerate(rows):
         pos = int(t.get("pos") or 0)
