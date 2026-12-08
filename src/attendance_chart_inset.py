@@ -85,6 +85,7 @@ the design first in case a future placeholder box size differs slightly).
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -214,33 +215,55 @@ def resolve_tournament(session: requests.Session, competition: str) -> tuple[int
     )
 
 
-def resolve_match_day(session: requests.Session, tournament_id: int, week: int) -> dict | None:
+def week_number(match_day_name) -> int | None:
+    """The matchweek a Thai League match-day name belongs to. The API files
+    a fixture moved out of its weekend under a *separate* match day named
+    e.g. "11 (ตกค้าง)" ("held over"; seen 7 December 2026: Prachuap v Pathum
+    United, Monday of Matchweek 11), so the week is the leading integer, not
+    the whole name.
+    """
+    m = re.match(r"\s*(\d+)", str(match_day_name or ""))
+    return int(m.group(1)) if m else None
+
+
+def resolve_match_days(session: requests.Session, tournament_id: int, week: int) -> list[dict]:
+    """Every match day (the weekend plus any held-over day) for one week that
+    has started, in start-date order. Empty if the week hasn't started.
+    """
     resp = session.get(
         API_BASE + "matchday-dropdown-public/",
         params={"tournament": tournament_id, "stage": "", "start_date__lte": date.today().isoformat()},
         timeout=30,
     )
     resp.raise_for_status()
-    days = resp.json()
-    for d in days:
-        if str(d.get("name")) == str(week):
-            return d
-    return None
+    days = [d for d in resp.json() if week_number(d.get("name")) == int(week)]
+    days.sort(key=lambda d: d.get("start_date") or "")
+    return days
 
 
-def week_fixtures(session: requests.Session, tournament_id: int, match_day_id: int) -> tuple[list[dict], list[dict]]:
-    """(have, missing) — every scheduled fixture for one match_day, split by
-    whether attendance_number is populated. `missing` covers both "not yet
-    played" and (should it ever recur) "played but unreported" — this API
-    has not shown that gap so far (see module docstring), so the two aren't
-    distinguished the way the old FootyStats-based script did.
+def resolve_match_day(session: requests.Session, tournament_id: int, week: int) -> dict | None:
+    days = resolve_match_days(session, tournament_id, week)
+    return days[0] if days else None
+
+
+def week_fixtures(session: requests.Session, tournament_id: int, match_day_ids) -> tuple[list[dict], list[dict]]:
+    """(have, missing) — every scheduled fixture for one week's match day(s),
+    split by whether attendance_number is populated. `missing` covers both
+    "not yet played" and (should it ever recur) "played but unreported" —
+    this API has not shown that gap so far (see module docstring), so the two
+    aren't distinguished the way the old FootyStats-based script did.
+    `match_day_ids` is one id or a list of ids (weekend + held-over days).
     """
-    matches = fetch_all(
-        session, API_BASE + "match-day-match-public/",
-        params={"tournament": tournament_id, "tournament_team": "", "stage": "",
-                "match_day": match_day_id, "only_valid_match": "true",
-                "show_have_photo_field": "true"},
-    )
+    if isinstance(match_day_ids, int):
+        match_day_ids = [match_day_ids]
+    matches: list[dict] = []
+    for match_day_id in match_day_ids:
+        matches += fetch_all(
+            session, API_BASE + "match-day-match-public/",
+            params={"tournament": tournament_id, "tournament_team": "", "stage": "",
+                    "match_day": match_day_id, "only_valid_match": "true",
+                    "show_have_photo_field": "true"},
+        )
     have = [m for m in matches if m.get("attendance_number") is not None]
     missing = [m for m in matches if m not in have]
     have.sort(key=lambda m: (m.get("start_date") or "", m.get("start_time") or ""))
@@ -262,12 +285,8 @@ def season_to_date(session: requests.Session, tournament_id: int, upto_week: int
     totals: dict[str, int] = {}
     games: dict[str, int] = {}
     for m in matches:
-        wk_name = m.get("match_day_name")
-        try:
-            wk = int(wk_name)
-        except (TypeError, ValueError):
-            continue
-        if wk > upto_week:
+        wk = week_number(m.get("match_day_name"))
+        if wk is None or wk > upto_week:
             continue
         att = m.get("attendance_number")
         if att is None:
@@ -477,13 +496,15 @@ def main(argv: list[str] | None = None) -> int:
     tournament_id, tournament_name = resolve_tournament(session, args.competition)
     print(f"{tournament_name} (tournament id {tournament_id}) — Match Week {args.match_week}")
 
-    match_day = resolve_match_day(session, tournament_id, args.match_week)
-    if match_day is None:
+    match_days = resolve_match_days(session, tournament_id, args.match_week)
+    if not match_days:
         print(f"  ! Match Week {args.match_week} hasn't started yet (or doesn't exist) "
               f"per the Thai League site's own match-day list.")
         return 1
+    if len(match_days) > 1:
+        print("  match days: " + ", ".join(f"{d.get('name')} ({d.get('start_date')})" for d in match_days))
 
-    have, missing = week_fixtures(session, tournament_id, match_day["id"])
+    have, missing = week_fixtures(session, tournament_id, [d["id"] for d in match_days])
 
     if missing:
         print(f"  ! {len(missing)} fixture(s) in week {args.match_week} have no "
