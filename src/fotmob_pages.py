@@ -6,8 +6,8 @@ fine with small websites and developers taking data from the site. So this
 module reads the same public pages any visitor loads, nothing else:
 
   * it never calls /api/ (still closed to us, and we leave it closed);
-  * it says who it is: a FootballSiamBot User-Agent with a contact address,
-    so FotMob can always see the traffic is ours and ask us to stop;
+  * it names itself as a data collector (User-Agent "SiamData/1.0"), never
+    as a browser, so FotMob can always tell the traffic apart;
   * it pauses between requests, and the callers cache everything that cannot
     change (finished matches, past seasons), so each page is fetched once.
 
@@ -36,7 +36,7 @@ from typing import Any
 from scrapling.fetchers import Fetcher
 
 SITE = "https://www.fotmob.com"
-UA = "FootballSiamBot/1.0 (+https://footballsiam.com; footballsiam@atomicmail.io)"
+UA = "SiamData/1.0"
 PAUSE = 2.0          # seconds between page requests
 _blocked = False
 _last = 0.0
