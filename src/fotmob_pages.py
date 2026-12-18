@@ -16,6 +16,7 @@ shape the old API returned, so get() hands back API-shaped JSON and the
 collectors need no other change:
 
   get("leagues", {"id": 8984, "season": "2024/2025"})  -> /leagues/8984/overview/x?season=...
+  get("teams", {"id": 8697})                            -> /teams/8697/overview/x (fallback.team-8697)
   get("matchDetails", {"matchId": 1000017812})         -> /match/1000017812
   get("playerData", {"id": 34577})                     -> /players/34577/x   (pageProps.data)
   get("playerStats", {"playerId": .., "seasonId": ..}) -> the player page's firstSeasonStats,
@@ -99,6 +100,9 @@ def get(path: str, params: dict[str, Any]) -> Any:
     if path == "leagues":
         q = f"?season={params['season']}" if params.get("season") else ""
         return page_props(f"/leagues/{params['id']}/overview/x{q}")
+    if path == "teams":
+        pp = page_props(f"/teams/{params['id']}/overview/x") or {}
+        return (pp.get("fallback") or {}).get(f"team-{params['id']}")
     if path == "matchDetails":
         return page_props(f"/match/{params['matchId']}")
     if path == "playerData":
