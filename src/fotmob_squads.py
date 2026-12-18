@@ -57,6 +57,7 @@ import requests
 import sync_matches  # noqa: F401  (loads .env)
 from footystats_client import FootyStatsClient
 from fotmob_player import build_player_hub
+import fotmob_pages
 from thaileague import TL_CLUB_IDS, ThaiLeague, has_thai
 from wp_client import WPClient, WPError, WPHostChallengeError
 
@@ -238,14 +239,13 @@ class FotMob:
         self.s.headers["User-Agent"] = "Mozilla/5.0 (footballsiam.com squad sync)"
 
     def _get(self, path: str, **params: Any) -> Any:
-        for attempt in range(3):
-            r = self.s.get(f"{FM_BASE}/{path}", params=params, timeout=30)
-            if r.ok:
-                j = r.json()
-                if j is not None:
-                    return j
-            time.sleep(2 * (attempt + 1))
-        raise RuntimeError(f"FotMob {path} {params} failed ({r.status_code})")
+        # FotMob's API closed on 1 Dec 2026; read the public pages instead
+        # (fotmob_pages.py, with FotMob's OK of 18 Dec 2026).
+        j = fotmob_pages.get(path, params)
+        if j is None:
+            raise RuntimeError(f"FotMob page for {path} {params} unavailable"
+                               + (" (FotMob stopped answering)" if fotmob_pages.blocked() else ""))
+        return j
 
     def team(self, team_id: int) -> dict[str, Any]:
         return self._get("teams", id=team_id)

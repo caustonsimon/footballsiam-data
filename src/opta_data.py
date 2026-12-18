@@ -1,4 +1,9 @@
-"""Opta data (via FotMob) for club and player pages. v2, 2026-11-30.
+"""Opta data (via FotMob) for club and player pages. v3, 2026-12-18.
+
+v3: FotMob closed its API on 1 Dec 2026. Data now comes from FotMob's public
+pages through fotmob_pages.py, with FotMob's OK (Richard Tomkins, 18 Dec
+2026). Past player seasons are not on the public pages, so seasons written
+before are kept from the existing page data.
 
 Simon, 30 Nov 2026: "for teams as far back as opta has data for. for players
 for their whole career", then (v2) beyond Thai League 1: every player on the
@@ -56,8 +61,8 @@ import requests
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fotmob_player import house_club, house_comp  # noqa: E402
+import fotmob_pages  # noqa: E402
 
-BASE = "https://www.fotmob.com/api/data"
 T1, T2, ACLE, ACL2 = 8984, 9498, 525, 9469
 LEAGUES = {T1: ("Thai League 1", 1), T2: ("Thai League 2", 2)}
 ASIA = {ACLE: "AFC Champions League Elite", ACL2: "AFC Champions League Two"}
@@ -67,28 +72,13 @@ WRITTEN = os.path.join(CACHE, "written.json")
 WEEK = 7 * 86400
 BKK = dt.timezone(dt.timedelta(hours=7))
 
-S = requests.Session()
-S.headers["User-Agent"] = "Mozilla/5.0"
-
-
 def log(*a: Any) -> None:
     print(*a, flush=True)
 
 
-def get(path: str, params: dict[str, Any], pause: float = 0.5) -> Any:
-    for i in range(4):
-        try:
-            r = S.get(f"{BASE}/{path}", params=params, timeout=40)
-            if r.status_code == 200:
-                time.sleep(pause)
-                return r.json()
-            if r.status_code == 404:
-                return None
-        except (requests.RequestException, ValueError):
-            pass
-        time.sleep(4 * (i + 1))
-    log("  fetch failed:", path, params)
-    return None
+def get(path: str, params: dict[str, Any]) -> Any:
+    """FotMob data from its public pages (fotmob_pages.py); the API closed on 1 Dec 2026."""
+    return fotmob_pages.get(path, params)
 
 
 def cached(rel: str, path: str, params: dict[str, Any], max_age: float | None = None) -> Any:
@@ -429,7 +419,8 @@ def build(club_ids: set[str]) -> tuple[dict[str, Any], dict[str, list]]:
 # Players: whole career from FotMob player data
 # --------------------------------------------------------------------------
 
-def build_player(pid: str, plog: list[dict[str, Any]], live_seasons: set[str]) -> dict[str, Any] | None:
+def build_player(pid: str, plog: list[dict[str, Any]], live_seasons: set[str],
+                 prior: dict[str, Any] | None = None) -> dict[str, Any] | None:
     pd_ = cached(f"pd/{pid}", "playerData", {"id": pid}, max_age=WEEK - 3600)
     if not pd_:
         return None
@@ -464,6 +455,12 @@ def build_player(pid: str, plog: list[dict[str, Any]], live_seasons: set[str]) -
                 "top": {k: [v.get("statValue"), r2(num(v.get("percentileRankPer90")), 0)] for k, v in top.items()},
                 "groups": groups, "shots": shots, "touch": grid if any(grid) else None,
             })
+    # Past seasons are not on FotMob's public player page. Keep any season this
+    # collector wrote before (while the API was open) rather than dropping it.
+    have = {(x["s"], x.get("tid")) for x in out["seasons"]}
+    for x in (prior or {}).get("seasons") or []:
+        if (x.get("s"), x.get("tid")) not in have:
+            out["seasons"].append(x)
     if not out["seasons"] and not out["log"]:
         return None
     return out
@@ -473,8 +470,9 @@ def build_player(pid: str, plog: list[dict[str, Any]], live_seasons: set[str]) -
 # WordPress
 # --------------------------------------------------------------------------
 
-def wp_index(kind: str, key: str) -> dict[str, int]:
-    """FotMob id -> post id, from the public REST API."""
+def wp_index(kind: str, key: str, keep: str | None = None, kept: dict[str, Any] | None = None) -> dict[str, int]:
+    """FotMob id -> post id, from the public REST API. With keep, also collect
+    that meta field (parsed JSON) into kept, keyed by FotMob id."""
     out: dict[str, int] = {}
     page = 1
     while True:
@@ -486,6 +484,13 @@ def wp_index(kind: str, key: str) -> dict[str, int]:
             v = str((p.get("meta") or {}).get(key) or "")
             if v:
                 out[v] = p["id"]
+                if keep and kept is not None:
+                    raw = (p.get("meta") or {}).get(keep)
+                    try:
+                        if raw:
+                            kept[v] = json.loads(raw) if isinstance(raw, str) else raw
+                    except ValueError:
+                        pass
         if page >= int(r.headers.get("X-WP-TotalPages", "1") or "1"):
             break
         page += 1
@@ -557,7 +562,8 @@ def main() -> int:
         log(f"clubs: {n}, changed {c}")
 
     if a.players:
-        pidx = wp_index("player", "fotmob_id")
+        prior: dict[str, Any] = {}
+        pidx = wp_index("player", "fotmob_id", keep="fs_opta_player_json", kept=prior)
         ids = [a.only_player] if a.only_player else list(pidx)
         # players with nothing written yet first, then the rest
         ids.sort(key=lambda p: (f"player:{p}" in written, p not in plogs))
@@ -566,7 +572,10 @@ def main() -> int:
             if a.max_minutes and time.time() - t0 > a.max_minutes * 60:
                 log(f"time budget reached: {len(ids) - n - skipped} players left for the next run")
                 break
-            data = build_player(pid, plogs.get(pid, []), current | {s[:4] for s in current})
+            if fotmob_pages.blocked():
+                log("FotMob stopped answering: ending the player pass; the rest waits for the next run")
+                break
+            data = build_player(pid, plogs.get(pid, []), current | {s[:4] for s in current}, prior.get(pid))
             if not data:
                 skipped += 1
                 continue
