@@ -1,0 +1,45 @@
+name: forecast
+
+# One Thai League 1 forecast for the match pages and the Friday preview, plus
+# the running scorecard against the bookmakers (src/forecast.py).
+# 08:40 Bangkok issues forecasts (before the Thursday 10:00 preview build);
+# 17:10 Bangkok picks up the latest odds before the evening kick-offs.
+
+on:
+  schedule:
+    - cron: '40 1 * * *'    # 08:40 Asia/Bangkok
+    - cron: '10 10 * * *'   # 17:10 Asia/Bangkok
+  workflow_dispatch:
+
+concurrency:
+  group: forecast
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests numpy scipy
+      - name: Forecast and grade
+        env:
+          FOOTYSTATS_API_KEY: ${{ secrets.FOOTYSTATS_API_KEY }}
+          WP_APP_USERNAME: ${{ secrets.WP_APP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: python src/forecast.py
+      - name: Save the forecast log
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898583+github-actions[bot]@users.noreply.github.com"
+          git add model/ || true
+          git diff --cached --quiet || git commit -m "Forecast log $(TZ=Asia/Bangkok date +%F)"
+          git pull --rebase origin main
+          git push origin HEAD:main
