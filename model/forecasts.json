@@ -656,7 +656,21 @@
     1.36,
     4.4,
     6.5
-   ]
+   ],
+   "result": [
+    0,
+    2
+   ],
+   "grade": {
+    "log": 1.814,
+    "brier": 1.1156,
+    "hit": 0
+   },
+   "book": {
+    "log": 1.9819,
+    "brier": 1.2186,
+    "hit": 0
+   }
   },
   "8605274": {
    "mw": 7,
@@ -684,26 +698,93 @@
     3.0,
     3.2,
     2.1
-   ]
+   ],
+   "result": [
+    1,
+    0
+   ],
+   "grade": {
+    "log": 1.1718,
+    "brier": 0.7191,
+    "hit": 0
+   },
+   "book": {
+    "log": 1.2137,
+    "brier": 0.7518,
+    "hit": 0
+   }
+  },
+  "8605270": {
+   "mw": 10,
+   "home": "Pathum United",
+   "away": "Ratchaburi",
+   "ko": 1798977600,
+   "issued": "2026-12-31T00:36+07:00",
+   "model": "2026-12-24",
+   "p": [
+    0.3928,
+    0.2869,
+    0.3203
+   ],
+   "pct": [
+    39,
+    29,
+    32
+   ],
+   "xg": [
+    1.41,
+    1.25
+   ],
+   "score": "1-1"
   }
  },
  "scorecard": {
   "season": {
-   "graded": 15,
-   "with_odds": 15,
+   "graded": 17,
+   "with_odds": 17,
    "model_hits": 8,
    "model": {
-    "log": 1.0406,
-    "brier": 0.6152,
+    "log": 1.0939,
+    "brier": 0.6507,
     "hits": 8
    },
    "book": {
-    "log": 1.0258,
-    "brier": 0.6068,
+    "log": 1.0931,
+    "brier": 0.6513,
     "hits": 8
    }
   },
   "by_matchweek": {
+   "7": {
+    "graded": 1,
+    "with_odds": 1,
+    "model_hits": 0,
+    "model": {
+     "log": 1.1718,
+     "brier": 0.7191,
+     "hits": 0
+    },
+    "book": {
+     "log": 1.2137,
+     "brier": 0.7518,
+     "hits": 0
+    }
+   },
+   "9": {
+    "graded": 1,
+    "with_odds": 1,
+    "model_hits": 0,
+    "model": {
+     "log": 1.814,
+     "brier": 1.1156,
+     "hits": 0
+    },
+    "book": {
+     "log": 1.9819,
+     "brier": 1.2186,
+     "hits": 0
+    }
+   },
    "13": {
     "graded": 7,
     "with_odds": 7,
@@ -736,5 +817,5 @@
    }
   }
  },
- "updated": "2026-12-30T15:39+07:00"
+ "updated": "2026-12-31T00:36+07:00"
 }
